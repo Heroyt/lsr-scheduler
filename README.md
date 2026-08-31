@@ -71,6 +71,16 @@ The extension registers the `scheduler:run` command for `lsr/console`. Run it as
 php bin/console scheduler:run
 ```
 
+## Diagnose schedules
+
+The extension also registers Symfony Scheduler's `debug:scheduler` command. It lists every configured job and attributed command with its trigger, provider name, and next run:
+
+```shell
+php bin/console debug:scheduler
+```
+
+Pass `--date='2026-01-01 00:00:00 UTC'` to calculate next runs from a fixed time. Pass `--all` to include recurring messages whose trigger has terminated. The integration exposes its single schedule under Symfony's conventional `default` name.
+
 For RoadRunner, supervise the command as a service alongside the application workers:
 
 ```yaml
