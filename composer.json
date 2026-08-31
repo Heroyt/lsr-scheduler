@@ -48,6 +48,9 @@
     "symfony/console": "^8|^7",
     "symfony/scheduler": "^8|^7.4"
   },
+  "suggest": {
+    "lsr/console": "Loads scheduler:run into the framework console."
+  },
   "config": {
     "allow-plugins": {
       "phpstan/extension-installer": true
