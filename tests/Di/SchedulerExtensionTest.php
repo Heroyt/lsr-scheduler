@@ -14,7 +14,10 @@ use Nette\DI\Container;
 use Nette\DI\InvalidConfigurationException;
 use PHPUnit\Framework\TestCase;
 use Symfony\Component\Console\Application;
+use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Output\BufferedOutput;
+use Symfony\Component\Console\Tester\CommandTester;
+use Symfony\Component\Scheduler\Command\DebugCommand;
 use Symfony\Component\Scheduler\Schedule;
 use Tests\Fixtures\AttributedSchedulerCommand;
 use Tests\Fixtures\RecordingConsoleCommand;
@@ -54,6 +57,15 @@ final class SchedulerExtensionTest extends TestCase
         self::assertTrue($schedule->shouldProcessOnlyLastMissedRun());
         self::assertInstanceOf(SchedulerRunnerInterface::class, $container->getByType(SchedulerRunnerInterface::class));
         self::assertInstanceOf(SchedulerRunCommand::class, $container->getByType(SchedulerRunCommand::class));
+
+        $debugCommand = $container->getByType(DebugCommand::class);
+        self::assertInstanceOf(DebugCommand::class, $debugCommand);
+
+        $tester = new CommandTester($debugCommand);
+        self::assertSame(Command::SUCCESS, $tester->execute(['--date' => '2026-01-01 00:00:00 UTC']));
+        self::assertStringContainsString('default', $tester->getDisplay());
+        self::assertStringContainsString('cleanup', $tester->getDisplay());
+        self::assertStringContainsString('refresh', $tester->getDisplay());
 
         $command = $container->getService('recordingCommand');
         $handler = $container->getService('scheduler.commandMessageHandler');
