@@ -8,13 +8,20 @@ use Lsr\Scheduler\Commands\SchedulerRunCommand;
 use Lsr\Scheduler\Internal\SchedulerJobMessage;
 use Lsr\Scheduler\Internal\SchedulerJobMessageHandler;
 use Lsr\Scheduler\Internal\SchedulerJobMessageProvider;
+use Lsr\Scheduler\Internal\ScheduledCommandMessage;
+use Lsr\Scheduler\Internal\ScheduledCommandMessageHandler;
+use Lsr\Scheduler\Internal\ScheduledCommandMessageProvider;
 use Lsr\Scheduler\SchedulerRunner;
 use Lsr\Scheduler\SchedulerRunnerInterface;
 use Nette\DI\CompilerExtension;
+use Nette\DI\Definitions\ServiceDefinition;
 use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
 use Nette\Schema\Expect;
 use Nette\Schema\Schema;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Scheduler\Attribute\AsCronTask;
+use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\Scheduler;
@@ -38,6 +45,8 @@ use Symfony\Component\Scheduler\Scheduler;
  */
 final class SchedulerExtension extends CompilerExtension
 {
+    private ServiceDefinition $scheduleDefinition;
+
     public function getConfigSchema(): Schema {
         return Expect::structure([
             'sleep' => Expect::int(1_000_000)->min(1),
@@ -68,16 +77,20 @@ final class SchedulerExtension extends CompilerExtension
             ->setFactory(SchedulerJobMessageHandler::class)
             ->setAutowired(false);
 
-        $schedule = $builder->addDefinition($this->prefix('schedule'))
+        $commandHandler = $builder->addDefinition($this->prefix('commandMessageHandler'))
+            ->setFactory(ScheduledCommandMessageHandler::class)
+            ->setAutowired(false);
+
+        $this->scheduleDefinition = $builder->addDefinition($this->prefix('schedule'))
             ->setFactory(Schedule::class)
             ->setAutowired(false)
             ->addSetup('processOnlyLastMissedRun', [$config->processOnlyLastMissedRun]);
 
         if ($config->state !== null) {
-            $schedule->addSetup('stateful', [$config->state]);
+            $this->scheduleDefinition->addSetup('stateful', [$config->state]);
         }
         if ($config->lock !== null) {
-            $schedule->addSetup('lock', [$config->lock]);
+            $this->scheduleDefinition->addSetup('lock', [$config->lock]);
         }
 
         foreach ($config->jobs as $id => $job) {
@@ -99,12 +112,15 @@ final class SchedulerExtension extends CompilerExtension
                 );
             }
 
-            $schedule->addSetup('add', [$recurringMessage]);
+            $this->scheduleDefinition->addSetup('add', [$recurringMessage]);
         }
 
         $schedulerArguments = [
-            [SchedulerJobMessage::class => $handler],
-            [$schedule],
+            [
+                SchedulerJobMessage::class => $handler,
+                ScheduledCommandMessage::class => $commandHandler,
+            ],
+            [$this->scheduleDefinition],
         ];
         if ($config->clock !== null) {
             $schedulerArguments[] = $config->clock;
@@ -123,9 +139,145 @@ final class SchedulerExtension extends CompilerExtension
             ->setTags([
                 'lsr' => true,
                 'console' => true,
+                'console.command' => true,
                 'scheduler' => true,
                 'command' => true,
             ]);
+    }
+
+    public function beforeCompile(): void {
+        parent::beforeCompile();
+
+        foreach ($this->getContainerBuilder()->findByType(Command::class) as $command) {
+            if (!$command instanceof ServiceDefinition) {
+                continue;
+            }
+
+            $class = $this->getCommandClass($command);
+            if ($class === null) {
+                continue;
+            }
+
+            $reflection = new \ReflectionClass($class);
+            $index = 0;
+            foreach ($reflection->getAttributes(AsCronTask::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+                /** @var AsCronTask $task */
+                $task = $attribute->newInstance();
+                $this->addCronCommand($command, $task, $index++);
+            }
+            $periodicAttributes = $reflection->getAttributes(
+                AsPeriodicTask::class,
+                \ReflectionAttribute::IS_INSTANCEOF,
+            );
+            foreach ($periodicAttributes as $attribute) {
+                /** @var AsPeriodicTask $task */
+                $task = $attribute->newInstance();
+                $this->addPeriodicCommand($command, $task, $index++);
+            }
+        }
+    }
+
+    private function addCronCommand(ServiceDefinition $command, AsCronTask $task, int $index): void {
+        $this->validateCommandAttribute($command, $task->schedule, $task->method, $task->transports);
+        $provider = $this->addCommandProvider($command, 'cron', $index, $task->arguments);
+        $message = new Statement(
+            [RecurringMessage::class, 'cron'],
+            [$task->expression, $provider, $task->timezone],
+        );
+
+        $this->scheduleDefinition->addSetup('add', [$this->withJitter($message, $task->jitter)]);
+    }
+
+    private function addPeriodicCommand(ServiceDefinition $command, AsPeriodicTask $task, int $index): void {
+        $this->validateCommandAttribute($command, $task->schedule, $task->method, $task->transports);
+        if (is_int($task->frequency) && $task->frequency < 1) {
+            throw new InvalidConfigurationException(
+                sprintf('Scheduled command service "%s" interval must be greater than zero.', $command->getName()),
+            );
+        }
+
+        $provider = $this->addCommandProvider($command, 'every', $index, $task->arguments);
+        $message = new Statement(
+            [RecurringMessage::class, 'every'],
+            [$task->frequency, $provider, $task->from, $task->until ?? '3000-01-01'],
+        );
+
+        $this->scheduleDefinition->addSetup('add', [$this->withJitter($message, $task->jitter)]);
+    }
+
+    /**
+     * @param array<string|int, mixed>|string|null $arguments
+     */
+    private function addCommandProvider(
+        ServiceDefinition $command,
+        string $trigger,
+        int $index,
+        array|string|null $arguments,
+    ): ServiceDefinition {
+        $id = sprintf('%s:%s:%d', $command->getName(), $trigger, $index);
+
+        return $this->getContainerBuilder()
+            ->addDefinition($this->prefix('command.' . hash('xxh128', $id)))
+            ->setFactory(ScheduledCommandMessageProvider::class, [$id, $command, $arguments])
+            ->setAutowired(false);
+    }
+
+    private function withJitter(Statement $message, ?int $jitter): Statement {
+        if ($jitter === null || $jitter === 0) {
+            return $message;
+        }
+        if ($jitter < 0) {
+            throw new InvalidConfigurationException('Scheduler jitter cannot be negative.');
+        }
+
+        return new Statement([$message, 'withJitter'], [$jitter]);
+    }
+
+    /**
+     * @param array<string>|string|null $transports
+     */
+    private function validateCommandAttribute(
+        ServiceDefinition $command,
+        string $schedule,
+        ?string $method,
+        array|string|null $transports,
+    ): void {
+        if ($schedule !== 'default') {
+            throw new InvalidConfigurationException(
+                sprintf(
+                    'Scheduled command service "%s" must use the default schedule; '
+                    . 'multiple schedules are not supported.',
+                    $command->getName(),
+                ),
+            );
+        }
+        if ($method !== null) {
+            throw new InvalidConfigurationException(
+                sprintf('Scheduled command service "%s" cannot configure a task method.', $command->getName()),
+            );
+        }
+        if ($transports !== null) {
+            throw new InvalidConfigurationException(
+                sprintf('Scheduled command service "%s" cannot configure Messenger transports.', $command->getName()),
+            );
+        }
+    }
+
+    /**
+     * @return class-string<Command>|null
+     */
+    private function getCommandClass(ServiceDefinition $command): ?string {
+        $factory = $command->getFactory()->entity;
+        if (is_string($factory) && is_a($factory, Command::class, true)) {
+            return $factory;
+        }
+
+        $type = $command->getType();
+        if (is_string($type) && is_a($type, Command::class, true)) {
+            return $type;
+        }
+
+        return null;
     }
 
     private function validateJob(string $id, ?string $cron, string|int|null $every): void {

@@ -95,3 +95,37 @@ scheduler:
 The lock service must implement `Symfony\Component\Lock\LockInterface`; the state service must implement `Symfony\Contracts\Cache\CacheInterface`. If multiple containers run the scheduler, both services must use shared storage.
 
 Scheduled work should be idempotent. Long-running or retryable work is usually best dispatched to RoadRunner jobs from the scheduled job service.
+
+## Scheduling console commands
+
+Console commands registered as DI services can schedule themselves with Symfony Scheduler's repeatable attributes. The scheduler extension discovers them during DI compilation, just like `lsr/console` discovers `AsCommand`:
+
+```php
+<?php
+
+declare(strict_types=1);
+
+namespace App\Console\Commands;
+
+use Symfony\Component\Console\Attribute\AsCommand;
+use Symfony\Component\Console\Command\Command;
+use Symfony\Component\Scheduler\Attribute\AsCronTask;
+use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
+
+#[AsCommand(name: 'sessions:delete-expired')]
+#[AsCronTask('0 * * * *', timezone: 'Europe/Prague')]
+#[AsPeriodicTask('15 minutes', arguments: ['--batch-size' => 500])]
+final class DeleteExpiredSessionsCommand extends Command
+{
+	// Normal Symfony Console command implementation.
+}
+```
+
+Both attributes are repeatable. Their `arguments` value may be a Symfony `ArrayInput`-style array or a command-line string:
+
+```php
+#[AsCronTask('0 3 * * *', arguments: ['tenant' => 'main', '--force' => true])]
+#[AsCronTask('0 4 * * *', arguments: 'archive --limit=500')]
+```
+
+Scheduled commands run non-interactively in the scheduler process. A non-zero exit code fails the scheduler run so the supervising process can report and restart it. The standalone integration supports the default schedule, command arguments, timezones, intervals, and jitter; Symfony Messenger transports and method-based task attributes are intentionally not supported.
