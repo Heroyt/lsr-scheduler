@@ -45,11 +45,13 @@
     "php": ">=8.4",
     "dragonmantank/cron-expression": "^3.6",
     "nette/di": "^3.2",
+    "psr/container": "^2.0",
     "symfony/console": "^8|^7",
-    "symfony/scheduler": "^8|^7.4"
+    "symfony/scheduler": "^8|^7.4",
+    "symfony/service-contracts": "^3.0"
   },
   "suggest": {
-    "lsr/console": "Loads scheduler:run into the framework console."
+    "lsr/console": "Loads scheduler console commands into the framework console."
   },
   "config": {
     "allow-plugins": {

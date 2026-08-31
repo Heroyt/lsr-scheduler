@@ -8,6 +8,7 @@ use Lsr\Scheduler\Commands\SchedulerRunCommand;
 use Lsr\Scheduler\Internal\SchedulerJobMessage;
 use Lsr\Scheduler\Internal\SchedulerJobMessageHandler;
 use Lsr\Scheduler\Internal\SchedulerJobMessageProvider;
+use Lsr\Scheduler\Internal\ScheduleServiceProvider;
 use Lsr\Scheduler\Internal\ScheduledCommandMessage;
 use Lsr\Scheduler\Internal\ScheduledCommandMessageHandler;
 use Lsr\Scheduler\Internal\ScheduledCommandMessageProvider;
@@ -22,6 +23,7 @@ use Nette\Schema\Schema;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
+use Symfony\Component\Scheduler\Command\DebugCommand;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\Scheduler;
@@ -115,6 +117,10 @@ final class SchedulerExtension extends CompilerExtension
             $this->scheduleDefinition->addSetup('add', [$recurringMessage]);
         }
 
+        $scheduleProvider = $builder->addDefinition($this->prefix('scheduleProvider'))
+            ->setFactory(ScheduleServiceProvider::class, [$this->scheduleDefinition])
+            ->setAutowired(false);
+
         $schedulerArguments = [
             [
                 SchedulerJobMessage::class => $handler,
@@ -136,6 +142,16 @@ final class SchedulerExtension extends CompilerExtension
 
         $builder->addDefinition($this->prefix('commands.run'))
             ->setFactory(SchedulerRunCommand::class)
+            ->setTags([
+                'lsr' => true,
+                'console' => true,
+                'console.command' => true,
+                'scheduler' => true,
+                'command' => true,
+            ]);
+
+        $builder->addDefinition($this->prefix('commands.debug'))
+            ->setFactory(DebugCommand::class, [$scheduleProvider])
             ->setTags([
                 'lsr' => true,
                 'console' => true,
