@@ -1,5 +1,8 @@
 parameters:
 	level: 8
+	additionalConstructors:
+		- Lsr\Scheduler\Internal\ScheduledCommandMessageHandler::setLifecycleHook
+		- Lsr\Scheduler\Internal\SchedulerJobMessageHandler::setLifecycleHook
 	paths:
 		- src
 		- tests
