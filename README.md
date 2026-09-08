@@ -1,13 +1,25 @@
 # LSR Scheduler
 
-Nette DI integration for the standalone [Symfony Scheduler](https://symfony.com/doc/current/scheduler.html).
+`lsr/scheduler` provides Nette DI integration for the standalone [Symfony Scheduler](https://symfony.com/doc/current/scheduler.html).
 Scheduled jobs are application services, so their definitions and timing ship in the same repository and deployment as the application.
+
+## Requirements
+
+- PHP `>=8.4`.
+- Nette DI `^3.2`, PSR Container `^2.0` and cron-expression `^3.6`.
+- Symfony Console `^8|^7`, Scheduler `^8|^7.4` and Service Contracts `^3.0`.
+- No PHP extensions are explicitly required by this package's manifest; dependencies may add platform requirements.
+- An application-owned DI bootstrap and a supervised long-running scheduler process.
+- `lsr/console` is suggested for loading the scheduler commands. Alternatively, register them in the application's Symfony Console application yourself.
+- Persistent schedule state and locking require separately installed, compatible Symfony Cache and Lock implementations.
 
 ## Installation
 
 ```shell
 composer require lsr/scheduler
 ```
+
+## Configuration and jobs
 
 Register the extension in the application DI configuration:
 
@@ -139,3 +151,34 @@ Both attributes are repeatable. Their `arguments` value may be a Symfony `ArrayI
 ```
 
 Scheduled commands run non-interactively in the scheduler process. A non-zero exit code fails the scheduler run so the supervising process can report and restart it. The standalone integration supports the default schedule, command arguments, timezones, intervals, and jitter; Symfony Messenger transports and method-based task attributes are intentionally not supported.
+
+## Integration reference
+
+The configuration schema and command discovery are defined in [SchedulerExtension](src/Di/SchedulerExtension.php). Job services implement [SchedulerJobInterface](src/SchedulerJobInterface.php); [SchedulerJobContext](src/SchedulerJobContext.php) exposes the job ID, scheduled execution time and optional next scheduled time. `sleep` is the scheduler's polling sleep in microseconds.
+
+The examples above illustrate application-owned job and command definitions: replace their bodies with the application's actual work and define any shown command arguments/options. `bin/console` is the application's entry point, not an executable installed by this package.
+
+`SchedulerRunnerInterface` provides `run()` and `stop()` for custom process integration. The bundled command requests a stop on supported SIGINT/SIGTERM signals. Job and command lifecycle hooks are available in [src/Lifecycle](src/Lifecycle) for instrumentation.
+
+## Development
+
+CI runs the checks below on PHP 8.4 and 8.5. From a package checkout:
+
+```shell
+composer install --prefer-dist --no-interaction --no-progress
+composer cs
+vendor/bin/phpstan analyse --no-progress
+vendor/bin/phpunit --no-coverage
+```
+
+`composer cs` checks coding style without changing files. Run `composer cs:fix` (or `composer cbf`) to apply PHP CS Fixer rules from [.php-cs-fixer.php](.php-cs-fixer.php).
+
+The suite needs no external services or persistent cache/lock implementation. Install the DOM, mbstring, XML and XMLWriter extensions for PHPUnit. The `composer test` script enables Xdebug coverage; the CI command explicitly disables coverage collection.
+
+## AI coding assistance
+
+See [LSR Skills](https://github.com/Heroyt/lsr-skills) for AI agent skills for working with the LSR framework.
+
+## License
+
+Licensed under the [MIT License](LICENSE).
