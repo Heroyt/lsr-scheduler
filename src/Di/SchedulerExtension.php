@@ -5,13 +5,13 @@ declare(strict_types=1);
 namespace Lsr\Scheduler\Di;
 
 use Lsr\Scheduler\Commands\SchedulerRunCommand;
+use Lsr\Scheduler\Internal\ScheduledCommandMessage;
+use Lsr\Scheduler\Internal\ScheduledCommandMessageHandler;
+use Lsr\Scheduler\Internal\ScheduledCommandMessageProvider;
 use Lsr\Scheduler\Internal\SchedulerJobMessage;
 use Lsr\Scheduler\Internal\SchedulerJobMessageHandler;
 use Lsr\Scheduler\Internal\SchedulerJobMessageProvider;
 use Lsr\Scheduler\Internal\ScheduleServiceProvider;
-use Lsr\Scheduler\Internal\ScheduledCommandMessage;
-use Lsr\Scheduler\Internal\ScheduledCommandMessageHandler;
-use Lsr\Scheduler\Internal\ScheduledCommandMessageProvider;
 use Lsr\Scheduler\SchedulerRunner;
 use Lsr\Scheduler\SchedulerRunnerInterface;
 use Nette\DI\CompilerExtension;
@@ -20,6 +20,8 @@ use Nette\DI\Definitions\Statement;
 use Nette\DI\InvalidConfigurationException;
 use Nette\Schema\Expect;
 use Nette\Schema\Schema;
+use ReflectionAttribute;
+use ReflectionClass;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
@@ -165,7 +167,7 @@ final class SchedulerExtension extends CompilerExtension
         parent::beforeCompile();
 
         foreach ($this->getContainerBuilder()->findByType(Command::class) as $command) {
-            if (!$command instanceof ServiceDefinition) {
+            if ( ! $command instanceof ServiceDefinition) {
                 continue;
             }
 
@@ -174,16 +176,16 @@ final class SchedulerExtension extends CompilerExtension
                 continue;
             }
 
-            $reflection = new \ReflectionClass($class);
+            $reflection = new ReflectionClass($class);
             $index = 0;
-            foreach ($reflection->getAttributes(AsCronTask::class, \ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
+            foreach ($reflection->getAttributes(AsCronTask::class, ReflectionAttribute::IS_INSTANCEOF) as $attribute) {
                 /** @var AsCronTask $task */
                 $task = $attribute->newInstance();
                 $this->addCronCommand($command, $task, $index++);
             }
             $periodicAttributes = $reflection->getAttributes(
                 AsPeriodicTask::class,
-                \ReflectionAttribute::IS_INSTANCEOF,
+                ReflectionAttribute::IS_INSTANCEOF,
             );
             foreach ($periodicAttributes as $attribute) {
                 /** @var AsPeriodicTask $task */

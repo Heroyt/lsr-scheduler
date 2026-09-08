@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Internal;
 
+use DateTimeImmutable;
 use Lsr\Scheduler\Internal\SchedulerJobMessage;
 use Lsr\Scheduler\Internal\SchedulerJobMessageProvider;
 use PHPUnit\Framework\TestCase;
@@ -13,11 +14,11 @@ use Tests\Fixtures\RecordingSchedulerJob;
 
 final class SchedulerJobMessageProviderTest extends TestCase
 {
-    public function testCreatesFreshMessageWithSchedulerContext(): void {
+    public function test_creates_fresh_message_with_scheduler_context(): void {
         $job = new RecordingSchedulerJob();
         $provider = new SchedulerJobMessageProvider('refresh-stats', $job);
-        $triggeredAt = new \DateTimeImmutable('2026-08-31 10:00:00 UTC');
-        $nextTriggeredAt = new \DateTimeImmutable('2026-08-31 10:00:30 UTC');
+        $triggeredAt = new DateTimeImmutable('2026-08-31 10:00:00 UTC');
+        $nextTriggeredAt = new DateTimeImmutable('2026-08-31 10:00:30 UTC');
         $context = new MessageContext(
             'schedule_0',
             'message-id',

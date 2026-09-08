@@ -40,7 +40,7 @@ final readonly class SchedulerJobMessageHandler
     }
 
     private function beginLifecycle(string $name): ?SchedulerLifecycleScopeInterface {
-        if (!isset($this->lifecycleHook)) {
+        if ( ! isset($this->lifecycleHook)) {
             return null;
         }
 

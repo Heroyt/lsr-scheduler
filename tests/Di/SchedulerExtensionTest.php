@@ -25,7 +25,7 @@ use Tests\Fixtures\RecordingSchedulerJob;
 
 final class SchedulerExtensionTest extends TestCase
 {
-    public function testCompilesConfiguredJobsAndServices(): void {
+    public function test_compiles_configured_jobs_and_services(): void {
         $container = $this->compile([
             'services' => [
                 'recordingJob' => ['create' => RecordingSchedulerJob::class],
@@ -77,7 +77,7 @@ final class SchedulerExtensionTest extends TestCase
         self::assertTrue($command->applicationAvailable);
     }
 
-    public function testRejectsJobWithoutTrigger(): void {
+    public function test_rejects_job_without_trigger(): void {
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('must configure exactly one');
 
@@ -93,7 +93,7 @@ final class SchedulerExtensionTest extends TestCase
         ]);
     }
 
-    public function testRejectsJobWithBothTriggers(): void {
+    public function test_rejects_job_with_both_triggers(): void {
         $this->expectException(InvalidConfigurationException::class);
         $this->expectExceptionMessage('must configure exactly one');
 

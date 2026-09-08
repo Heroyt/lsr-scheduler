@@ -12,7 +12,7 @@ use Tests\Fixtures\RecordingSchedulerRunner;
 
 final class SchedulerRunCommandTest extends TestCase
 {
-    public function testRunsScheduler(): void {
+    public function test_runs_scheduler(): void {
         $runner = new RecordingSchedulerRunner();
         $tester = new CommandTester(new SchedulerRunCommand($runner));
 
@@ -20,7 +20,7 @@ final class SchedulerRunCommandTest extends TestCase
         self::assertTrue($runner->ran);
     }
 
-    public function testStopsSchedulerOnSignal(): void {
+    public function test_stops_scheduler_on_signal(): void {
         $runner = new RecordingSchedulerRunner();
         $command = new SchedulerRunCommand($runner);
 

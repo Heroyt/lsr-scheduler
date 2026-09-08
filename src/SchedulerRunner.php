@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Lsr\Scheduler;
 
+use InvalidArgumentException;
 use Symfony\Component\Scheduler\Scheduler;
 
 final readonly class SchedulerRunner implements SchedulerRunnerInterface
@@ -13,7 +14,7 @@ final readonly class SchedulerRunner implements SchedulerRunnerInterface
         private int $sleep = 1_000_000,
     ) {
         if ($sleep < 1) {
-            throw new \InvalidArgumentException('Scheduler sleep must be greater than zero.');
+            throw new InvalidArgumentException('Scheduler sleep must be greater than zero.');
         }
     }
 

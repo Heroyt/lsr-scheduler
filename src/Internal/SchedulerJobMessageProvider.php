@@ -6,11 +6,12 @@ namespace Lsr\Scheduler\Internal;
 
 use Lsr\Scheduler\SchedulerJobContext;
 use Lsr\Scheduler\SchedulerJobInterface;
+use Stringable;
 use Symfony\Component\Scheduler\Generator\MessageContext;
 use Symfony\Component\Scheduler\Trigger\MessageProviderInterface;
 
 /** @internal */
-final readonly class SchedulerJobMessageProvider implements MessageProviderInterface, \Stringable
+final readonly class SchedulerJobMessageProvider implements MessageProviderInterface, Stringable
 {
     public function __construct(
         private string $id,

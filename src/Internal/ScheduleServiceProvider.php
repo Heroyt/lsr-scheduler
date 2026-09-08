@@ -20,7 +20,7 @@ final readonly class ScheduleServiceProvider implements ScheduleProviderInterfac
     }
 
     public function get(string $id): ScheduleProviderInterface {
-        if (!$this->has($id)) {
+        if ( ! $this->has($id)) {
             throw new ScheduleNotFoundException(sprintf('Schedule "%s" was not found.', $id));
         }
 

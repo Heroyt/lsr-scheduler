@@ -6,6 +6,7 @@ namespace Lsr\Scheduler\Internal;
 
 use Lsr\Scheduler\Lifecycle\SchedulerLifecycleHookInterface;
 use Lsr\Scheduler\Lifecycle\SchedulerLifecycleScopeInterface;
+use RuntimeException;
 use Symfony\Component\Console\Application;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Console\Input\ArrayInput;
@@ -52,7 +53,7 @@ final readonly class ScheduledCommandMessageHandler
                 $message->command->setApplication($originalApplication);
             }
             if ($exitCode !== Command::SUCCESS) {
-                throw new \RuntimeException(
+                throw new RuntimeException(
                     sprintf(
                         'Scheduled command "%s" failed with exit code %d.',
                         $message->command->getName() ?? $message->command::class,
@@ -77,7 +78,7 @@ final readonly class ScheduledCommandMessageHandler
     }
 
     private function beginLifecycle(string $name): ?SchedulerLifecycleScopeInterface {
-        if (!isset($this->lifecycleHook)) {
+        if ( ! isset($this->lifecycleHook)) {
             return null;
         }
 

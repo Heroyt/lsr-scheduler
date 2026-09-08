@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Internal;
 
+use DateTimeImmutable;
 use Lsr\Scheduler\Internal\ScheduledCommandMessage;
 use Lsr\Scheduler\Internal\ScheduledCommandMessageHandler;
 use Lsr\Scheduler\Internal\SchedulerJobMessage;
@@ -18,11 +19,11 @@ use Tests\Fixtures\RecordingSchedulerJob;
 
 final class SchedulerLifecycleTest extends TestCase
 {
-    public function testJobHandlerReportsLifecycleWithoutContextPayload(): void {
+    public function test_job_handler_reports_lifecycle_without_context_payload(): void {
         $hook = new RecordingSchedulerLifecycleHook();
         $handler = (new SchedulerJobMessageHandler())->setLifecycleHook($hook);
         $job = new RecordingSchedulerJob();
-        $context = new SchedulerJobContext('cleanup', new \DateTimeImmutable('2026-08-31 10:00:00 UTC'), null);
+        $context = new SchedulerJobContext('cleanup', new DateTimeImmutable('2026-08-31 10:00:00 UTC'), null);
 
         $handler(new SchedulerJobMessage($job, $context));
 
@@ -33,7 +34,7 @@ final class SchedulerLifecycleTest extends TestCase
         self::assertSame($context, $job->context);
     }
 
-    public function testCommandFailureReportsExceptionAndExitCodeWithoutArguments(): void {
+    public function test_command_failure_reports_exception_and_exit_code_without_arguments(): void {
         $hook = new RecordingSchedulerLifecycleHook();
         $command = new RecordingConsoleCommand();
         $command->exitCode = Command::FAILURE;

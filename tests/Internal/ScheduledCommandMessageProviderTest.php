@@ -4,6 +4,7 @@ declare(strict_types=1);
 
 namespace Tests\Internal;
 
+use DateTimeImmutable;
 use Lsr\Scheduler\Internal\ScheduledCommandMessage;
 use Lsr\Scheduler\Internal\ScheduledCommandMessageProvider;
 use PHPUnit\Framework\TestCase;
@@ -13,11 +14,11 @@ use Tests\Fixtures\RecordingConsoleCommand;
 
 final class ScheduledCommandMessageProviderTest extends TestCase
 {
-    public function testCreatesCommandMessage(): void {
+    public function test_creates_command_message(): void {
         $command = new RecordingConsoleCommand();
         $arguments = ['value' => 'stats', '--force' => true];
         $provider = new ScheduledCommandMessageProvider('test:record:0', $command, $arguments);
-        $triggeredAt = new \DateTimeImmutable('2026-08-31 10:00:00 UTC');
+        $triggeredAt = new DateTimeImmutable('2026-08-31 10:00:00 UTC');
         $context = new MessageContext(
             'schedule_0',
             'message-id',
