@@ -1,5 +1,6 @@
 {
   "name": "lsr/scheduler",
+  "license": "MIT",
   "description": "Laser framework scheduler integration.",
   "version": "0.1.2",
   "repositories": [
