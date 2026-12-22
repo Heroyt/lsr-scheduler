@@ -22,10 +22,12 @@ use Nette\Schema\Expect;
 use Nette\Schema\Schema;
 use ReflectionAttribute;
 use ReflectionClass;
+use Symfony\Component\Clock\Clock;
 use Symfony\Component\Console\Command\Command;
 use Symfony\Component\Scheduler\Attribute\AsCronTask;
 use Symfony\Component\Scheduler\Attribute\AsPeriodicTask;
 use Symfony\Component\Scheduler\Command\DebugCommand;
+use Symfony\Component\Scheduler\Generator\MessageGenerator;
 use Symfony\Component\Scheduler\RecurringMessage;
 use Symfony\Component\Scheduler\Schedule;
 use Symfony\Component\Scheduler\Scheduler;
@@ -43,13 +45,17 @@ use Symfony\Component\Scheduler\Scheduler;
  *         timezone: string|null,
  *         from: string|null,
  *         until: string,
- *         task: string
+ *         task: string,
+ *         group: string|null
  *     }>
  * } $config
  */
 final class SchedulerExtension extends CompilerExtension
 {
     private ServiceDefinition $scheduleDefinition;
+
+    /** @var array<string, ServiceDefinition> Schedule of each job group */
+    private array $groupSchedules = [];
 
     public function getConfigSchema(): Schema {
         return Expect::structure([
@@ -66,6 +72,7 @@ final class SchedulerExtension extends CompilerExtension
                     'from' => Expect::string()->nullable()->default(null),
                     'until' => Expect::string('3000-01-01'),
                     'task' => Expect::string()->required(),
+                    'group' => Expect::string()->nullable()->default(null),
                 ]),
             )->default([]),
         ]);
@@ -85,17 +92,7 @@ final class SchedulerExtension extends CompilerExtension
             ->setFactory(ScheduledCommandMessageHandler::class)
             ->setAutowired(false);
 
-        $this->scheduleDefinition = $builder->addDefinition($this->prefix('schedule'))
-            ->setFactory(Schedule::class)
-            ->setAutowired(false)
-            ->addSetup('processOnlyLastMissedRun', [$config->processOnlyLastMissedRun]);
-
-        if ($config->state !== null) {
-            $this->scheduleDefinition->addSetup('stateful', [$config->state]);
-        }
-        if ($config->lock !== null) {
-            $this->scheduleDefinition->addSetup('lock', [$config->lock]);
-        }
+        $this->scheduleDefinition = $this->createSchedule($this->prefix('schedule'));
 
         foreach ($config->jobs as $id => $job) {
             $this->validateJob($id, $job->cron, $job->every);
@@ -117,6 +114,11 @@ final class SchedulerExtension extends CompilerExtension
             }
 
             $this->scheduleDefinition->addSetup('add', [$recurringMessage]);
+
+            if ($job->group !== null) {
+                $this->validateGroup($id, $job->group);
+                $this->getGroupSchedule($job->group)->addSetup('add', [$recurringMessage]);
+            }
         }
 
         $scheduleProvider = $builder->addDefinition($this->prefix('scheduleProvider'))
@@ -138,8 +140,29 @@ final class SchedulerExtension extends CompilerExtension
             ->setFactory(Scheduler::class, $schedulerArguments)
             ->setAutowired(false);
 
+        $groupSchedulers = [];
+        foreach ($this->groupSchedules as $group => $groupSchedule) {
+            $groupSchedulers[$group] = $builder->addDefinition($this->prefix('scheduler.group.' . hash('xxh128', $group)))
+                ->setFactory(Scheduler::class, [
+                    [
+                        SchedulerJobMessage::class => $handler,
+                        ScheduledCommandMessage::class => $commandHandler,
+                    ],
+                    [],
+                    ...($config->clock !== null ? [$config->clock] : []),
+                ])
+                ->addSetup('addMessageGenerator', [
+                    new Statement(MessageGenerator::class, [
+                        $groupSchedule,
+                        'schedule_group_' . $group,
+                        $config->clock ?? new Statement(Clock::class),
+                    ]),
+                ])
+                ->setAutowired(false);
+        }
+
         $builder->addDefinition($this->prefix('runner'))
-            ->setFactory(SchedulerRunner::class, [$scheduler, $config->sleep])
+            ->setFactory(SchedulerRunner::class, [$scheduler, $config->sleep, $groupSchedulers])
             ->setType(SchedulerRunnerInterface::class);
 
         $builder->addDefinition($this->prefix('commands.run'))
@@ -249,6 +272,36 @@ final class SchedulerExtension extends CompilerExtension
         }
 
         return new Statement([$message, 'withJitter'], [$jitter]);
+    }
+
+    private function createSchedule(string $name): ServiceDefinition {
+        $definition = $this->getContainerBuilder()->addDefinition($name)
+            ->setFactory(Schedule::class)
+            ->setAutowired(false)
+            ->addSetup('processOnlyLastMissedRun', [$this->config->processOnlyLastMissedRun]);
+
+        if ($this->config->state !== null) {
+            $definition->addSetup('stateful', [$this->config->state]);
+        }
+        if ($this->config->lock !== null) {
+            $definition->addSetup('lock', [$this->config->lock]);
+        }
+
+        return $definition;
+    }
+
+    private function getGroupSchedule(string $group): ServiceDefinition {
+        return $this->groupSchedules[$group] ??= $this->createSchedule(
+            $this->prefix('schedule.group.' . hash('xxh128', $group)),
+        );
+    }
+
+    private function validateGroup(string $id, string $group): void {
+        if (preg_match('/^[A-Za-z0-9._-]+$/', $group) !== 1) {
+            throw new InvalidConfigurationException(
+                sprintf('Scheduler job "%s" group "%s" may only contain letters, digits, ".", "_" and "-".', $id, $group),
+            );
+        }
     }
 
     /**
