@@ -126,7 +126,7 @@ php bin/console scheduler:run --group=realtime
 php bin/console scheduler:run --group=background
 ```
 
-`scheduler:run` without `--group` still runs every job (grouped or not). With `--group`, only the jobs of that group run; scheduled console commands (`AsCronTask`, `AsPeriodicTask`) have no group and run only without `--group`. An unknown group fails with exit code 1. Each group keeps its own state key, so processes may share `state`. Supervise each group as its own RoadRunner `service`. `SchedulerGroupRunnerInterface` extends the runner interface with `runGroup()` for custom integrations.
+`scheduler:run` without `--group` still runs every job, grouped or not, so a grouped job also runs in the plain process: run either the group processes or the plain one, never both, or the jobs run twice. With `--group`, only the jobs of that group run; scheduled console commands (`AsCronTask`, `AsPeriodicTask`) have no group and run only without `--group`. An unknown group fails with exit code 1. Each group keeps its own state key, so processes may share `state`. The configured `lock` is one lock shared by every group schedule: with groups, jobs of different groups would exclude each other, so do not combine `lock` with groups. Supervise each group as its own RoadRunner `service`. `SchedulerGroupRunnerInterface` extends the runner interface with `runGroup()` for custom integrations.
 
 ## Persistent state and locking
 

@@ -122,12 +122,14 @@ final class SchedulerExtensionTest extends TestCase
         self::assertInstanceOf(SchedulerGroupRunnerInterface::class, $runner);
         $fast = $this->job($container, 'fastJob');
         $slow = $this->job($container, 'slowJob');
+        $ungrouped = $this->job($container, 'ungroupedJob');
         $fast->after = $runner->stop(...);
 
         $runner->runGroup('fast');
 
         self::assertSame(1, $fast->runs);
         self::assertSame(0, $slow->runs);
+        self::assertSame(0, $ungrouped->runs, 'a job without a group is not in any group process');
     }
 
     public function test_run_without_a_group_runs_every_job(): void {
@@ -135,12 +137,14 @@ final class SchedulerExtensionTest extends TestCase
         $runner = $container->getByType(SchedulerRunnerInterface::class);
         $fast = $this->job($container, 'fastJob');
         $slow = $this->job($container, 'slowJob');
+        $ungrouped = $this->job($container, 'ungroupedJob');
         $slow->after = $runner->stop(...);
 
         $runner->run();
 
         self::assertSame(1, $fast->runs);
         self::assertSame(1, $slow->runs);
+        self::assertSame(1, $ungrouped->runs);
     }
 
     public function test_unknown_group_is_an_error_of_the_command(): void {
@@ -175,12 +179,14 @@ final class SchedulerExtensionTest extends TestCase
                 'clock' => ['create' => MockClock::class, 'arguments' => ['2026-01-01 00:00:00 UTC']],
                 'fastJob' => ['create' => StoppingSchedulerJob::class],
                 'slowJob' => ['create' => StoppingSchedulerJob::class],
+                'ungroupedJob' => ['create' => StoppingSchedulerJob::class],
             ],
             'scheduler' => [
                 'clock' => '@clock',
                 'jobs' => [
                     'fast' => ['every' => 1, 'from' => '2026-01-01 00:00:00 UTC', 'task' => '@fastJob', 'group' => 'fast'],
                     'slow' => ['every' => 1, 'from' => '2026-01-01 00:00:00 UTC', 'task' => '@slowJob', 'group' => 'slow'],
+                    'plain' => ['every' => 1, 'from' => '2026-01-01 00:00:00 UTC', 'task' => '@ungroupedJob'],
                 ],
             ],
         ]);
