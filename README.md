@@ -104,6 +104,30 @@ service:
     restart_sec: 5
 ```
 
+## Job groups
+
+Jobs run one after another in the scheduler process, so a long job delays the others. Give jobs a `group` and run one process per group to keep a time-critical job independent of a slow one:
+
+```neon
+scheduler:
+	jobs:
+		import-results:
+			cron: '* * * * *'
+			task: @App\Tasks\ImportResultsJob
+			group: realtime
+		sync-games:
+			cron: '*/5 * * * *'
+			task: @App\Tasks\SyncGamesJob
+			group: background
+```
+
+```shell
+php bin/console scheduler:run --group=realtime
+php bin/console scheduler:run --group=background
+```
+
+`scheduler:run` without `--group` still runs every job, grouped or not, so a grouped job also runs in the plain process: run either the group processes or the plain one, never both, or the jobs run twice. With `--group`, only the jobs of that group run; scheduled console commands (`AsCronTask`, `AsPeriodicTask`) have no group and run only without `--group`. An unknown group fails with exit code 1. Each group keeps its own state key, so processes may share `state`. The configured `lock` is one lock shared by every group schedule: with groups, jobs of different groups would exclude each other, so do not combine `lock` with groups. Supervise each group as its own RoadRunner `service`. `SchedulerGroupRunnerInterface` extends the runner interface with `runGroup()` for custom integrations.
+
 ## Persistent state and locking
 
 Symfony Scheduler can remember the last run and prevent multiple replicas from processing the same schedule. Install compatible Symfony Cache and Lock implementations, define their services, then reference them:
